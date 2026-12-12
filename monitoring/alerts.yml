@@ -1,0 +1,42 @@
+groups:
+  - name: orders-api
+    rules:
+      - alert: OrdersApiDown
+        expr: up{job="orders-api"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: Orders API is not responding to scrapes
+          runbook: runbooks/orders-api-down.md
+
+      - alert: OrdersApiHighErrorRate
+        expr: |
+          sum(rate(orders_http_requests_total{status=~"5.."}[1m]))
+            / clamp_min(sum(rate(orders_http_requests_total[1m])), 0.001) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "More than 5% of requests are failing ({{ $value | humanizePercentage }})"
+          runbook: runbooks/high-error-rate.md
+
+      - alert: OrdersApiHighLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(orders_http_request_duration_seconds_bucket[2m]))) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 latency is {{ $value | humanizeDuration }} (target 500ms)"
+          runbook: runbooks/high-latency.md
+
+      - alert: OrdersApiDatabaseErrors
+        expr: increase(orders_db_errors_total[2m]) > 5
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: Orders API cannot reach its database
+          runbook: runbooks/database-unavailable.md
